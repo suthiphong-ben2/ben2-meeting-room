@@ -77,7 +77,39 @@ tailwind.config = {
   .cal-day.sel{background:#0A1E3C;border-color:#0A1E3C;color:#fff;box-shadow:0 5px 16px rgba(10,30,60,.3)}
   .cal-day.sel:hover{background:#143259;transform:translateY(-1px)}
   .cal-day.sel .mark{background:#E0A41C}
+  .cal-day.sel .seq{position:absolute;top:2px;right:3px;font-family:'IBM Plex Mono',monospace;font-size:9px;
+                    line-height:1;color:#E0A41C;font-weight:600}
   @media (min-width:641px){ .cal-day{min-height:54px} .cal-day .n{font-size:15.5px} }
+
+  /* จองหลายวัน */
+  .swx{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none;font-size:12.5px;
+       font-weight:600;color:#55657E;border:1px solid #D7E0EC;border-radius:999px;padding:5px 11px 5px 7px;
+       background:#fff;transition:.16s}
+  .swx:hover{border-color:#1B56B0;color:#143259}
+  .swx input{position:absolute;opacity:0;width:0;height:0}
+  .swx .knob{position:relative;width:30px;height:17px;border-radius:999px;background:#CFDAE8;flex:0 0 auto;transition:.18s}
+  .swx .knob::after{content:'';position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;
+                    background:#fff;box-shadow:0 1px 3px rgba(10,30,60,.3);transition:.18s}
+  .swx input:checked ~ .knob{background:#1B56B0}
+  .swx input:checked ~ .knob::after{transform:translateX(13px)}
+  .swx:has(input:checked){border-color:#1B56B0;color:#0A1E3C;background:#F3F8FF}
+  .swx input:focus-visible ~ .knob{outline:2px solid #1B56B0;outline-offset:2px}
+
+  .dchip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#16375F;
+         background:#E7EDF6;border:1px solid #D0DCEC;border-radius:999px;padding:3px 5px 3px 10px;
+         font-family:'IBM Plex Mono',monospace}
+  .dchip b{font-family:'IBM Plex Sans Thai',sans-serif;font-weight:600}
+  .dchip button{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;color:#55657E;
+                font-size:13px;line-height:1;background:#fff;border:1px solid #D0DCEC;transition:.14s}
+  .dchip button:hover{background:#C03A22;border-color:#C03A22;color:#fff}
+
+  .dayok{font-size:11.5px;font-weight:600;color:#0A7D60}
+  .daypart{font-size:11.5px;font-weight:600;color:#8E6205}
+
+  /* แถบความคืบหน้าตอนบันทึกหลายรายการ */
+  .prog{height:7px;border-radius:999px;background:#E4EBF6;overflow:hidden}
+  .prog i{display:block;height:100%;background:linear-gradient(90deg,#1B56B0,#0A1E3C);border-radius:999px;
+          transition:width .22s ease}
 
   /* แถบเวลาว่างของห้อง */
   .tl{position:relative;height:13px;border-radius:7px;overflow:hidden;
@@ -346,8 +378,30 @@ tailwind.config = {
           <button onclick="shiftMonth(1)" class="btn btn-ghost btn-sm" aria-label="เดือนถัดไป"><svg class="icon"><use href="#i-arrow-r"/></svg></button>
         </div>
       </div>
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <label class="swx" title="เลือกได้หลายวันสำหรับงานที่จัดต่อเนื่อง เช่น ติวหรือประชุมประจำสัปดาห์">
+          <input type="checkbox" id="multiToggle" onchange="toggleMulti()">
+          <span class="knob"></span>จองหลายวัน
+        </label>
+        <span id="multiHint" class="text-[11.5px] text-slate2"></span>
+      </div>
+
       <div class="grid grid-cols-7 gap-1.5 mb-1.5" id="calHead"></div>
       <div class="grid grid-cols-7 gap-1.5" id="calendar"></div>
+
+      <!-- วันที่เลือกไว้ (โหมดหลายวัน) -->
+      <div id="pickedBox" class="hidden mt-4 pt-4 border-t border-line">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <p class="lbl mb-0">วันที่เลือกไว้ <span id="pickedCount" class="mono text-navy"></span></p>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="addRun(5)" title="เพิ่มวันทำการถัดไปอีก 5 วัน">+5 วันทำการ</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="addWeekly(4)" title="เพิ่มวันเดียวกันของอีก 4 สัปดาห์ถัดไป">ทุกสัปดาห์ +4</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="clearPicked()">ล้าง</button>
+          </div>
+        </div>
+        <div id="pickedChips" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
       <div class="flex flex-wrap gap-4 mt-4 pt-4 border-t border-line text-[11.5px] text-slate2">
         <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-gold"></span>มีการจองแล้ว</span>
         <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm border-2 border-gold"></span>วันนี้</span>
@@ -808,6 +862,13 @@ let pageMy = 1, pageAdmin = 1, myStatus = '';
 let bookStep = 1;         // ขั้นตอนการจองที่กำลังแสดง
 let viewMonth = new Date();
 let selectedDate = null, selectedRoom = null;
+
+/* โหมดจองหลายวัน
+   pickedDates เก็บทุกวันที่เลือกไว้ เรียงจากน้อยไปมาก และ selectedDate คือวันแรกเสมอ
+   โหมดวันเดียวคือ pickedDates ที่มีสมาชิกตัวเดียว โค้ดส่วนอื่นจึงใช้ selectedDate ได้เหมือนเดิม */
+let multiMode = false;
+let pickedDates = [];
+const MULTI_MAX = 30;      // กันเผลอเลือกจนบันทึกนานเกินไป
 let currentUser = null, adminTab = 'approvals';
 let layoutImageData = null;
 
@@ -1160,22 +1221,127 @@ function renderCalendar() {
     const past = date < today;
     const count = allBookings.filter(b => b.date === key && isLive(b)).length;
 
+    const idx = pickedDates.indexOf(key);
+    const on  = idx >= 0;
+
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'cal-day' + (date.getTime() === today.getTime() ? ' today' : '') + (selectedDate === key ? ' sel' : '');
+    btn.className = 'cal-day' + (date.getTime() === today.getTime() ? ' today' : '') + (on ? ' sel' : '');
     btn.disabled = past;
-    btn.innerHTML = `<span class="n">${d}</span>` + (count ? `<span class="mark"></span>` : `<span style="height:5px"></span>`);
-    btn.setAttribute('aria-label', thDate(key) + (count ? ` มีการจอง ${count} รายการ` : ' ยังไม่มีการจอง'));
-    if (!past) btn.onclick = () => {
-      selectedDate = key;
-      selectedRoom = null;        // เปลี่ยนวันแล้ว ห้องที่เคยเลือกไว้ใช้ไม่ได้
-      renderCalendar();
-      onTimeChange();
-    };
+    btn.innerHTML = `<span class="n">${d}</span>` +
+      (count ? `<span class="mark"></span>` : `<span style="height:5px"></span>`) +
+      (on && multiMode && pickedDates.length > 1 ? `<span class="seq">${idx + 1}</span>` : '');
+    btn.setAttribute('aria-label', thDate(key) + (count ? ` มีการจอง ${count} รายการ` : ' ยังไม่มีการจอง') +
+                                   (on ? ' เลือกไว้แล้ว' : ''));
+    if (!past) btn.onclick = () => toggleDate(key);
     cal.appendChild(btn);
   }
+  renderPicked();
   renderDaySchedule();
 }
+
+/* ══════════ จองหลายวัน ══════════ */
+
+/** เลือกหรือเอาวันออก — โหมดวันเดียวจะแทนที่ของเดิม โหมดหลายวันจะสลับเปิดปิด */
+function toggleDate(key) {
+  const i = pickedDates.indexOf(key);
+
+  if (!multiMode) {
+    pickedDates = [key];
+  } else if (i >= 0) {
+    pickedDates.splice(i, 1);
+  } else {
+    if (pickedDates.length >= MULTI_MAX) { toast('เลือกได้ครั้งละไม่เกิน ' + MULTI_MAX + ' วัน', 'error'); return; }
+    pickedDates.push(key);
+    pickedDates.sort();
+  }
+
+  syncDates();
+}
+
+/** ให้ selectedDate ตรงกับวันแรกที่เลือกเสมอ แล้วรีเฟรชหน้าจอ */
+function syncDates() {
+  pickedDates.sort();
+  const first = pickedDates[0] || null;
+  if (first !== selectedDate) selectedRoom = null;   // เปลี่ยนวันแรกแล้ว ห้องเดิมใช้ไม่ได้
+  selectedDate = first;
+  if (!pickedDates.length) selectedRoom = null;
+  renderCalendar();
+  onTimeChange();
+}
+
+function toggleMulti() {
+  multiMode = document.getElementById('multiToggle').checked;
+
+  // ปิดโหมดแล้วเหลือวันแรกวันเดียว
+  if (!multiMode && pickedDates.length > 1) pickedDates = pickedDates.slice(0, 1);
+
+  document.getElementById('pickedBox').classList.toggle('hidden', !multiMode);
+  document.getElementById('multiHint').textContent =
+    multiMode ? 'แตะวันในปฏิทินเพื่อเลือกหรือเอาออก' : '';
+  syncDates();
+}
+
+/** เพิ่มวันทำการถัดจากวันสุดท้ายที่เลือกไว้ */
+function addRun(n) {
+  if (!pickedDates.length) { toast('เลือกวันแรกในปฏิทินก่อน', 'error'); return; }
+  const last = pickedDates[pickedDates.length - 1];
+  const [y, m, d] = last.split('-').map(Number);
+  const cur = new Date(y, m - 1, d);
+
+  let added = 0;
+  while (added < n && pickedDates.length < MULTI_MAX) {
+    cur.setDate(cur.getDate() + 1);
+    if (cur.getDay() === 0 || cur.getDay() === 6) continue;   // ข้ามเสาร์อาทิตย์
+    const k = dkey(cur);
+    if (pickedDates.indexOf(k) < 0) { pickedDates.push(k); added++; }
+  }
+  if (!added) toast('เพิ่มไม่ได้แล้ว อาจครบ ' + MULTI_MAX + ' วัน', 'error');
+  syncDates();
+}
+
+/** เพิ่มวันเดียวกันของสัปดาห์ถัดไป เช่น ประชุมทุกวันพุธ */
+function addWeekly(n) {
+  if (!pickedDates.length) { toast('เลือกวันแรกในปฏิทินก่อน', 'error'); return; }
+  const last = pickedDates[pickedDates.length - 1];
+  const [y, m, d] = last.split('-').map(Number);
+  const cur = new Date(y, m - 1, d);
+
+  let added = 0;
+  for (let i = 0; i < n && pickedDates.length < MULTI_MAX; i++) {
+    cur.setDate(cur.getDate() + 7);
+    const k = dkey(cur);
+    if (pickedDates.indexOf(k) < 0) { pickedDates.push(k); added++; }
+  }
+  if (!added) toast('เพิ่มไม่ได้แล้ว อาจครบ ' + MULTI_MAX + ' วัน', 'error');
+  syncDates();
+}
+
+function removeDate(key) {
+  const i = pickedDates.indexOf(key);
+  if (i >= 0) pickedDates.splice(i, 1);
+  syncDates();
+}
+
+function clearPicked() { pickedDates = []; syncDates(); }
+
+/** ชิปวันที่เลือกไว้ใต้ปฏิทิน */
+function renderPicked() {
+  const box = document.getElementById('pickedBox');
+  if (!box) return;
+  box.classList.toggle('hidden', !multiMode);
+  if (!multiMode) return;
+
+  document.getElementById('pickedCount').textContent =
+    pickedDates.length ? pickedDates.length + ' วัน' : '';
+  document.getElementById('pickedChips').innerHTML = pickedDates.length
+    ? pickedDates.map(k => `<span class="dchip"><b>${esc(thShort(k))}</b>
+        <button type="button" onclick="removeDate('${k}')" aria-label="เอา ${esc(thShort(k))} ออก">×</button></span>`).join('')
+    : '<span class="text-[12px] text-slate2">ยังไม่ได้เลือกวัน — แตะวันในปฏิทินได้เลย</span>';
+}
+
+/** จำนวนวันที่กำลังจะจอง */
+function dayCount() { return Math.max(pickedDates.length, selectedDate ? 1 : 0); }
 
 function renderDaySchedule() {
   const box = document.getElementById('daySchedule');
@@ -1185,7 +1351,10 @@ function renderDaySchedule() {
   if (!selectedDate) { box.classList.add('hidden'); sum.textContent = 'ยังไม่ได้เลือกวันที่'; return; }
 
   const st = document.getElementById('startTime').value, en = document.getElementById('endTime').value;
-  sum.innerHTML = `<div class="flex items-center gap-2 mb-1"><svg class="icon text-royal"><use href="#i-cal"/></svg><span class="font-medium text-navy">${thDate(selectedDate)}</span></div>` +
+  const dateText = dayCount() > 1
+    ? `${dayCount()} วัน <span class="text-slate2 font-normal">(${esc(thShort(pickedDates[0]))} – ${esc(thShort(pickedDates[pickedDates.length-1]))})</span>`
+    : esc(thDate(selectedDate));
+  sum.innerHTML = `<div class="flex items-center gap-2 mb-1"><svg class="icon text-royal"><use href="#i-cal"/></svg><span class="font-medium text-navy">${dateText}</span></div>` +
     (st && en ? `<div class="flex items-center gap-2"><svg class="icon text-royal"><use href="#i-clock"/></svg><span class="mono font-medium text-navy">${esc(st)} – ${esc(en)}</span></div>`
               : '<span class="text-slate2">ระบุเวลาเริ่มและเวลาสิ้นสุดต่อได้เลย</span>');
 
@@ -1194,6 +1363,10 @@ function renderDaySchedule() {
   if (!items.length) { box.classList.add('hidden'); return; }
 
   box.classList.remove('hidden');
+  const head = box.querySelector('h2');
+  if (head) head.textContent = dayCount() > 1
+    ? 'ตารางการใช้ห้องวันแรก · ' + thShort(selectedDate)
+    : 'ตารางการใช้ห้องวันที่เลือก';
   list.innerHTML = items.map(b => `
     <div class="flex flex-wrap items-center gap-3 rounded-xl border border-line px-4 py-3">
       <span class="mono text-sm font-medium">${esc(b.start_time)}–${esc(b.end_time)}</span>
@@ -1213,7 +1386,7 @@ function quickTime(a, b) {
 /** วันและเวลาครบและสมเหตุสมผลแล้วหรือยัง */
 function step1Ready() {
   const st = document.getElementById('startTime').value, en = document.getElementById('endTime').value;
-  return !!(selectedDate && st && en && st < en);
+  return !!(pickedDates.length && st && en && st < en);
 }
 
 function onTimeChange() {
@@ -1226,7 +1399,11 @@ function onTimeChange() {
 
   if (st && en && st >= en) toast('เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น', 'error');
 
-  document.getElementById('toStep2').disabled = !step1Ready();
+  const go = document.getElementById('toStep2');
+  go.disabled = !step1Ready();
+  go.innerHTML = (dayCount() > 1 ? `ดูห้องที่ว่างทั้ง ${dayCount()} วัน` : 'ดูห้องที่ว่าง') +
+                 '<svg class="icon"><use href="#i-arrow-r"/></svg>';
+
   if (step1Ready()) renderRooms();
   updateSteps();
 }
@@ -1263,9 +1440,10 @@ function updateSteps() {
   const st = document.getElementById('startTime').value, en = document.getElementById('endTime').value;
   const ready = step1Ready();
 
+  const many = dayCount() > 1 ? '  +' + (dayCount() - 1) + ' วัน' : '';
   const subs = [
-    ready ? thShort(selectedDate) + '  ' + st + '–' + en
-          : (selectedDate ? thShort(selectedDate) + ' · ยังไม่ได้ใส่เวลา' : 'ยังไม่ได้เลือก'),
+    ready ? thShort(selectedDate) + many + '  ' + st + '–' + en
+          : (selectedDate ? thShort(selectedDate) + many + ' · ยังไม่ได้ใส่เวลา' : 'ยังไม่ได้เลือก'),
     selectedRoom ? selectedRoom.name : (ready ? 'พร้อมเลือกห้องแล้ว' : 'รอเลือกวันและเวลา'),
     selectedRoom ? 'พร้อมกรอกข้อมูล' : 'รอเลือกห้อง'
   ];
@@ -1281,7 +1459,9 @@ function updateSteps() {
   // แถบสรุปบนขั้นที่ 2 ให้เห็นว่ากำลังหาห้องของวันไหน เวลาใด
   const r2 = document.getElementById('recap2');
   if (r2) r2.innerHTML = ready
-    ? `<svg class="icon text-royal"><use href="#i-cal"/></svg><b>${esc(thDate(selectedDate))}</b>
+    ? `<svg class="icon text-royal"><use href="#i-cal"/></svg>
+       <b>${esc(dayCount() > 1 ? dayCount() + ' วัน · ' + thShort(pickedDates[0]) + ' – ' + thShort(pickedDates[pickedDates.length-1])
+                                : thDate(selectedDate))}</b>
        <span class="sep"></span><svg class="icon text-royal"><use href="#i-clock"/></svg>
        <b class="mono">${esc(st)} – ${esc(en)}</b>
        <button type="button" class="btn btn-ghost btn-sm ml-auto" onclick="gotoStep(1)">แก้ไข</button>`
@@ -1305,7 +1485,7 @@ function timelineHTML(roomName) {
     ? `<span class="text-[11.5px] text-slate2">มี ${items.length} คิวในวันนี้</span>`
     : `<span class="tl-free">ว่างทั้งวัน</span>`;
   return `<div class="flex items-center justify-between mb-1.5">
-            <span class="text-[11px] font-semibold text-slate2 tracking-wide">ตารางวันที่เลือก</span>${label}
+            <span class="text-[11px] font-semibold text-slate2 tracking-wide">${dayCount() > 1 ? 'ตารางวันแรก' : 'ตารางวันที่เลือก'}</span>${label}
           </div>
           <div class="tl">${bars}</div>
           <div class="tl-ticks"><span>07</span><span>10</span><span>13</span><span>16</span><span>19</span></div>`;
@@ -1329,20 +1509,29 @@ function renderRooms() {
     return;
   }
 
+  const total = pickedDates.length;
   let free = 0;
+
   list.innerHTML = open.map(r => {
-    const ok = isFree(r.name, selectedDate, st, en);
-    if (ok) free++;
+    const av   = availability(r.name, st, en);     // ว่างกี่วันจากที่เลือกไว้
+    const ok   = av.free.length > 0;               // ว่างอย่างน้อยหนึ่งวันถึงจะกดได้
+    const full = av.busy.length === 0;
+    if (full) free++;
+
+    const pill = full ? { cls:'bg-mint-soft text-mint', text: total > 1 ? 'ว่างครบ ' + total + ' วัน' : 'ว่าง' }
+               : ok   ? { cls:'bg-gold-soft text-gold-deep', text:'ว่าง ' + av.free.length + ' จาก ' + total + ' วัน' }
+                      : { cls:'bg-clay-soft text-clay', text:'ไม่ว่าง' };
+
     const eq = (r.equipment || []).slice(0, 4).map(e => `<span class="chip">${esc(e)}</span>`).join('');
     const more = (r.equipment || []).length > 4 ? `<span class="chip">+${r.equipment.length - 4}</span>` : '';
-    return `<button type="button" class="room ${ok ? 'ok' : 'no'}" ${ok ? `onclick="pickRoom('${esc(r.room_id)}')"` : 'disabled'}>
+    return `<button type="button" class="room ${full ? 'ok' : ok ? '' : 'no'}" ${ok ? `onclick="pickRoom('${esc(r.room_id)}')"` : 'disabled'}>
       <div class="mb-3">${roomPhotoHTML(r)}</div>
       <div class="flex items-start justify-between gap-2 mb-2">
         <h3 class="font-display font-semibold text-[17px] leading-snug">${esc(r.name)}</h3>
-        <span class="pill ${ok ? 'bg-mint-soft text-mint' : 'bg-clay-soft text-clay'}">${ok ? 'ว่าง' : 'ไม่ว่าง'}</span>
+        <span class="pill ${pill.cls}">${pill.text}</span>
       </div>
       <p class="text-[13px] text-slate2 mb-3">จุได้ ${r.capacity} คน${r.location ? ' · ' + esc(r.location) : ''}</p>
-      ${ok ? '' : clashNote(r.name, st, en)}
+      ${full ? '' : busyNote(r.name, st, en, av)}
       ${timelineHTML(r.name)}
       <div class="flex flex-wrap gap-1.5 mt-3">${eq}${more}</div>
       <div class="flex items-center gap-2.5 mt-3 pt-3 border-t border-line">
@@ -1352,27 +1541,73 @@ function renderRooms() {
     </button>`;
   }).join('');
 
-  document.getElementById('roomAvailCount').textContent = `ว่าง ${free} จาก ${open.length} ห้อง`;
+  document.getElementById('roomAvailCount').textContent =
+    `ว่าง ${free} จาก ${open.length} ห้อง` + (total > 1 ? ` (ครบทั้ง ${total} วัน)` : '');
 }
 
-/** กล่องบอกว่าห้องนี้ติดคิวอะไรอยู่ */
-function clashNote(roomName, st, en) {
-  const c = clashOf(roomName, selectedDate, st, en);
-  if (!c.length) return '';
-  const first = c[0];
-  return `<div class="rounded-lg bg-clay-soft border border-clay/20 px-3 py-2 mb-3 text-[12px] text-clay leading-snug">
-    ติด <b class="mono">${esc(first.start_time)}–${esc(first.end_time)}</b> ${esc(first.purpose)}
-    ${c.length > 1 ? ` และอีก ${c.length - 1} รายการ` : ''}
+/** ว่างวันไหนบ้างจากวันที่เลือกไว้ทั้งหมด */
+function availability(roomName, st, en) {
+  const free = [], busy = [];
+  pickedDates.forEach(d => (isFree(roomName, d, st, en) ? free : busy).push(d));
+  return { free, busy };
+}
+
+/** กล่องบอกว่าห้องนี้ติดคิวอะไร วันไหน */
+function busyNote(roomName, st, en, av) {
+  if (!av.busy.length) return '';
+
+  // วันเดียว บอกคิวที่ชนให้ละเอียด
+  if (pickedDates.length <= 1) {
+    const c = clashOf(roomName, av.busy[0], st, en);
+    if (!c.length) return '';
+    const first = c[0];
+    return `<div class="rounded-lg bg-clay-soft border border-clay/20 px-3 py-2 mb-3 text-[12px] text-clay leading-snug">
+      ติด <b class="mono">${esc(first.start_time)}–${esc(first.end_time)}</b> ${esc(first.purpose)}
+      ${c.length > 1 ? ` และอีก ${c.length - 1} รายการ` : ''}
+    </div>`;
+  }
+
+  // หลายวัน บอกว่าไม่ว่างวันไหน
+  const show = av.busy.slice(0, 4).map(d => thShort(d)).join(', ');
+  const rest = av.busy.length > 4 ? ` และอีก ${av.busy.length - 4} วัน` : '';
+  const cls  = av.free.length ? 'bg-gold-soft border-gold/25 text-gold-deep' : 'bg-clay-soft border-clay/20 text-clay';
+  return `<div class="rounded-lg ${cls} border px-3 py-2 mb-3 text-[12px] leading-snug">
+    ไม่ว่าง ${esc(show)}${rest}
+    ${av.free.length ? `<br>จองได้เฉพาะ ${av.free.length} วันที่เหลือ` : ''}
   </div>`;
 }
 
 function pickRoom(roomId) {
-  selectedRoom = rooms.find(r => r.room_id === roomId);
-  if (!selectedRoom) return;
+  const room = rooms.find(r => r.room_id === roomId);
+  if (!room) return;
+  const st = document.getElementById('startTime').value, en = document.getElementById('endTime').value;
+  const av = availability(room.name, st, en);
+
+  // ว่างไม่ครบทุกวัน ต้องให้ยืนยันก่อนว่าจะจองเฉพาะวันที่ว่าง
+  if (av.busy.length && pickedDates.length > 1) {
+    const list = av.busy.slice(0, 6).map(thShort).join(', ') +
+                 (av.busy.length > 6 ? ` และอีก ${av.busy.length - 6} วัน` : '');
+    confirmBox(
+      room.name + ' ว่างไม่ครบทุกวัน',
+      `ไม่ว่าง ${av.busy.length} วัน (${list}) ถ้าจองต่อ ระบบจะจองให้เฉพาะ ${av.free.length} วันที่ว่าง และข้ามวันที่ติดคิวไป`,
+      `จอง ${av.free.length} วันที่ว่าง`,
+      () => { pickedDates = av.free.slice(); syncDates(); applyRoom(room); }
+    );
+    return;
+  }
+
+  applyRoom(room);
+}
+
+/** เติมข้อมูลห้องลงฟอร์มขั้นที่ 3 */
+function applyRoom(room) {
+  selectedRoom = room;
   const st = document.getElementById('startTime').value, en = document.getElementById('endTime').value;
 
   document.getElementById('sumRoom').textContent = selectedRoom.name;
-  document.getElementById('sumDate').textContent = thDate(selectedDate);
+  document.getElementById('sumDate').innerHTML = dayCount() > 1
+    ? `<b class="text-royal">${dayCount()} วัน</b> <span class="text-slate2 text-[13px]">· ${esc(pickedDates.map(thShort).join(', '))}</span>`
+    : esc(thDate(selectedDate));
   document.getElementById('sumTime').textContent = st + ' – ' + en;
   document.getElementById('sumManagers').innerHTML =
     mgrList(selectedRoom).map(m => `<span class="inline-flex items-center gap-2 mr-4 mb-1.5">${avatarHTML(m, 38)}<span>${esc(m.name)}</span></span>`).join('') || '-';
@@ -1401,6 +1636,15 @@ function closeBookingForm() {
   document.getElementById('layoutPreview').classList.add('hidden');
   layoutImageData = null;
   selectedRoom = null;
+  pickedDates = [];
+  selectedDate = null;
+  multiMode = false;
+  const mt = document.getElementById('multiToggle');
+  if (mt) mt.checked = false;
+  document.getElementById('pickedBox').classList.add('hidden');
+  document.getElementById('multiHint').textContent = '';
+  renderCalendar();
+  onTimeChange();
   gotoStep(1);
 }
 
@@ -1461,25 +1705,37 @@ function viewImage(src) {
 async function submitBooking(ev) {
   ev.preventDefault();
   const st = document.getElementById('startTime').value, en = document.getElementById('endTime').value;
-  if (!selectedDate || !st || !en || !selectedRoom) { toast('ข้อมูลไม่ครบ กรุณาเลือกวัน เวลา และห้อง', 'error'); return; }
+  if (!pickedDates.length || !st || !en || !selectedRoom) { toast('ข้อมูลไม่ครบ กรุณาเลือกวัน เวลา และห้อง', 'error'); return; }
   if (st >= en) { toast('เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น', 'error'); return; }
-  if (!isFree(selectedRoom.name, selectedDate, st, en)) { toast('ห้องนี้ถูกจองไปแล้วในช่วงเวลาดังกล่าว', 'error'); renderRooms(); return; }
+
+  // คัดเฉพาะวันที่ห้องยังว่างจริง เผื่อมีคนจองแทรกระหว่างที่กรอกฟอร์มอยู่
+  const days = pickedDates.filter(d => isFree(selectedRoom.name, d, st, en));
+  const taken = pickedDates.length - days.length;
+
+  if (!days.length) {
+    toast('ห้องนี้ถูกจองไปแล้วในช่วงเวลาดังกล่าว', 'error');
+    gotoStep(2); renderRooms();
+    return;
+  }
+  if (taken) toast(`ข้าม ${taken} วันที่เพิ่งมีคนจองแทรก`, 'error');
 
   const btn = document.getElementById('btnSubmit');
-  btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+  btn.disabled = true;
 
   const eqSel = Array.from(document.querySelectorAll('#eqList input:checked')).map(i => i.value);
   const arranged = document.getElementById('tableChairOption').value === 'arrange';
 
-  const res = await db.save({
-    booking_id: 'bk_' + Date.now(),
+  // ทุกวันในชุดเดียวกันใช้ group_id ร่วมกัน จะได้ยกเลิกหรือดูเป็นชุดได้
+  const stamp = Date.now();
+  const gid = days.length > 1 ? 'g' + stamp : '';
+
+  const common = {
     room_id: selectedRoom.room_id,
     room_name: selectedRoom.name,
     booker_name: document.getElementById('bookerName').value.trim(),
     department: document.getElementById('department').value.trim(),
     phone: document.getElementById('phone').value.trim(),
     purpose: document.getElementById('purpose').value.trim(),
-    date: selectedDate,
     start_time: st,
     end_time: en,
     status: 'pending',
@@ -1493,12 +1749,69 @@ async function submitBooking(ev) {
     other_equipment: document.getElementById('otherEquipment').value.trim(),
     layout_image: layoutImageData || '',
     created_at: new Date().toISOString()
-  });
+  };
 
-  btn.disabled = false; btn.innerHTML = '<svg class="icon"><use href="#i-check"/></svg>ยืนยันการจอง';
+  const fail = [];
+  for (let i = 0; i < days.length; i++) {
+    if (days.length > 1) {
+      btn.textContent = `กำลังบันทึก ${i + 1} / ${days.length}`;
+      showProgress(i, days.length, days[i]);
+    } else {
+      btn.textContent = 'กำลังบันทึก...';
+    }
 
-  if (res.ok) { toast('ส่งคำขอจองแล้ว รอผู้ดูแลอนุมัติ'); closeBookingForm(); }
-  else { toast(res.error || 'บันทึกไม่สำเร็จ', 'error'); await db.sync(); }
+    const res = await db.save(Object.assign({}, common, {
+      booking_id: 'bk_' + stamp + (days.length > 1 ? '_' + (i + 1) : ''),
+      date: days[i],
+      group_id: gid,
+      group_index: days.length > 1 ? i + 1 : 0,
+      group_total: days.length > 1 ? days.length : 0
+    }));
+
+    if (!res.ok) fail.push({ date: days[i], error: res.error });
+  }
+
+  hideProgress();
+  btn.disabled = false;
+  btn.innerHTML = '<svg class="icon"><use href="#i-check"/></svg>ยืนยันการจอง';
+
+  const done = days.length - fail.length;
+
+  if (!fail.length) {
+    toast(days.length > 1 ? `ส่งคำขอจอง ${days.length} วันแล้ว รอผู้ดูแลอนุมัติ` : 'ส่งคำขอจองแล้ว รอผู้ดูแลอนุมัติ');
+    closeBookingForm();
+  } else if (done) {
+    toast(`บันทึกได้ ${done} วัน ไม่สำเร็จ ${fail.length} วัน (${fail.map(f => thShort(f.date)).join(', ')})`, 'error');
+    pickedDates = fail.map(f => f.date);     // เหลือเฉพาะวันที่ยังไม่สำเร็จ ให้ลองใหม่ได้
+    syncDates();
+    await db.sync();
+  } else {
+    toast(fail[0].error || 'บันทึกไม่สำเร็จ', 'error');
+    await db.sync();
+  }
+}
+
+/** แถบความคืบหน้าตอนบันทึกหลายวัน */
+function showProgress(doneCount, total, curDate) {
+  let box = document.getElementById('saveProg');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'saveProg';
+    box.className = 'modal open';
+    box.innerHTML = `<div class="modal-box max-w-xs p-6 text-center">
+      <p class="font-display font-semibold mb-1">กำลังบันทึกการจอง</p>
+      <p class="text-[13px] text-slate2 mb-4" id="progText"></p>
+      <div class="prog"><i id="progBar" style="width:0%"></i></div>
+    </div>`;
+    document.body.appendChild(box);
+  }
+  document.getElementById('progText').textContent =
+    `วันที่ ${doneCount + 1} จาก ${total} · ${thShort(curDate)}`;
+  document.getElementById('progBar').style.width = Math.round(doneCount / total * 100) + '%';
+}
+function hideProgress() {
+  const box = document.getElementById('saveProg');
+  if (box) box.remove();
 }
 
 /* ══════════ แสดงรายการจอง ══════════ */
@@ -1532,6 +1845,7 @@ function bookingCard(b, actions) {
         <div class="flex items-center gap-2 flex-wrap">
           <h3 class="font-display font-semibold text-[17px]">${roomLabel(b)}</h3>
           <span class="pill ${s.cls}">${s.text}</span>
+          ${b.group_total > 1 ? `<span class="pill bg-navy-100 text-navy">วันที่ ${b.group_index} จาก ${b.group_total}</span>` : ''}
         </div>
         <p class="text-sm text-slate2 mt-0.5">${esc(b.purpose)}</p>
       </div>
@@ -1625,12 +1939,44 @@ function renderMyBookings(page) {
 function setMyStatus(k) { myStatus = k; renderMyBookings(1); }
 
 function cancelBooking(id) {
-  confirmBox('ยกเลิกการจอง', 'ห้องจะกลับมาว่างให้คนอื่นจองได้ทันที', 'ยืนยันยกเลิก', async () => {
-    const b = allBookings.find(x => x.booking_id === id);
-    if (!b) return;
+  const b = allBookings.find(x => x.booking_id === id);
+  if (!b) return;
+
+  // รายการที่จองมาเป็นชุดหลายวัน ให้เลือกว่าจะยกเลิกเฉพาะวันนี้หรือทั้งชุด
+  const mates = b.group_id ? allBookings.filter(x => x.group_id === b.group_id && isLive(x)) : [];
+  if (mates.length > 1) { cancelGroupBox(b, mates); return; }
+
+  confirmBox('ยกเลิกการจอง', 'ห้องจะกลับมาว่างให้คนอื่นจองได้ทันที', 'ยืนยันยกเลิก',
+    () => cancelMany([b]));
+}
+
+/** ยกเลิกทีละรายการตามรายการที่ส่งมา */
+async function cancelMany(list) {
+  let ok = 0;
+  for (const b of list) {
     const r = await db.save(Object.assign({}, b, { status:'cancelled' }));
-    toast(r.ok ? 'ยกเลิกการจองแล้ว' : (r.error || 'ยกเลิกไม่สำเร็จ'), r.ok ? '' : 'error');
-  });
+    if (r.ok) ok++;
+  }
+  if (ok === list.length) toast(list.length > 1 ? `ยกเลิกแล้ว ${ok} วัน` : 'ยกเลิกการจองแล้ว');
+  else { toast(`ยกเลิกได้ ${ok} จาก ${list.length} รายการ`, 'error'); await db.sync(); }
+}
+
+function cancelGroupBox(b, mates) {
+  const d = document.createElement('div');
+  d.className = 'modal open';
+  d.innerHTML = `<div class="modal-box max-w-sm p-6">
+    <h3 class="font-display font-bold text-lg mb-2">ยกเลิกการจอง</h3>
+    <p class="text-sm text-slate2 mb-5">รายการนี้จองไว้เป็นชุด ${mates.length} วัน
+      (${esc(mates.map(x => thShort(x.date)).sort().join(', '))}) จะยกเลิกแบบไหน</p>
+    <div class="flex flex-col gap-2">
+      <button data-one class="btn btn-danger">ยกเลิกเฉพาะ ${esc(thShort(b.date))}</button>
+      <button data-all class="btn btn-danger">ยกเลิกทั้งชุด ${mates.length} วัน</button>
+      <button data-no class="btn btn-ghost">ไม่ยกเลิก</button>
+    </div></div>`;
+  d.querySelector('[data-no]').onclick  = () => d.remove();
+  d.querySelector('[data-one]').onclick = () => { d.remove(); cancelMany([b]); };
+  d.querySelector('[data-all]').onclick = () => { d.remove(); cancelMany(mates); };
+  document.body.appendChild(d);
 }
 
 /* ══════════ แก้ไขการจอง ══════════ */
